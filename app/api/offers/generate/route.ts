@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import jwt from "jsonwebtoken";
-import { GoogleGenAI } from "@google/genai";
+import { generateContentWithFallback } from "@/lib/ai";
 
 const JWT_SECRET = process.env.JWT_SECRET || "fallback_secret";
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
 export async function POST(req: Request) {
   try {
@@ -30,12 +29,6 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
-
-    if (!GEMINI_API_KEY) {
-      return NextResponse.json({ error: "Gemini API key is not configured." }, { status: 500 });
-    }
-
-    const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
 
     const prompt = `You are an elite sales consultant and offer architect for high-ticket service businesses (consultants, freelancers, agencies, coaches).
     
@@ -68,20 +61,12 @@ export async function POST(req: Request) {
     
     Ensure price is a numeric integer without currency symbols. billingType MUST be one of: "one-time", "monthly", or "milestone".`;
 
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-      },
-    });
+    const responseText = await generateContentWithFallback({ prompt, jsonMode: true });
 
-    const responseText = response.text;
     let data;
     try {
       data = JSON.parse(responseText || "{}");
     } catch (e) {
-      // Fallback clean markdown code block if present
       const cleanedText = (responseText || "").replace(/```json/g, "").replace(/```/g, "").trim();
       data = JSON.parse(cleanedText);
     }

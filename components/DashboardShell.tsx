@@ -13,7 +13,9 @@ import {
   Menu,
   X,
   Search,
-  Bell
+  Bell,
+  Users,
+  ShieldAlert
 } from "lucide-react";
 
 interface DashboardShellProps {
@@ -38,6 +40,8 @@ export default function DashboardShell({
     { name: "AI Offer Builder", href: "/dashboard/offers", icon: Sparkles },
     { name: "AI Proposals", href: "/dashboard/proposals", icon: DollarSign },
     { name: "Deal Pipeline", href: "/dashboard/pipeline", icon: Briefcase },
+    { name: "Inbound Leads", href: "/dashboard/leads", icon: Users },
+    { name: "Objection Engine", href: "/dashboard/objections", icon: ShieldAlert },
   ];
 
   return (

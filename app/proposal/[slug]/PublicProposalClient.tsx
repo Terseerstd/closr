@@ -1,7 +1,19 @@
 "use client";
 
-import { useState } from "react";
-import { Check, ShieldCheck, CreditCard, Sparkles, FileText, Lock, ArrowRight, Loader2, PartyPopper } from "lucide-react";
+import { useState, useRef } from "react";
+import {
+  Check,
+  ShieldCheck,
+  CreditCard,
+  Sparkles,
+  FileText,
+  Lock,
+  ArrowRight,
+  Loader2,
+  PartyPopper,
+  RotateCcw,
+  PenTool
+} from "lucide-react";
 
 interface PublicProposalClientProps {
   proposal: any;
@@ -19,17 +31,70 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
   const [isSubmittingSign, setIsSubmittingSign] = useState(false);
   const [signSuccess, setSignSuccess] = useState(proposal.signature?.signed || false);
 
+  // Interactive Canvas Signature Pad
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [isDrawing, setIsDrawing] = useState(false);
+  const [hasDrawn, setHasDrawn] = useState(false);
+
   // Payment state
   const [isSubmittingPay, setIsSubmittingPay] = useState(false);
   const [paySuccess, setPaySuccess] = useState(proposal.payment?.paid || false);
 
   const activeTierObj = proposal.pricingTiers?.find((t: any) => t.name === selectedTier) || proposal.pricingTiers?.[0];
 
+  function startDrawing(e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    setIsDrawing(true);
+    setHasDrawn(true);
+    const rect = canvas.getBoundingClientRect();
+    const clientX = "touches" in e ? e.touches[0].clientX : e.clientX;
+    const clientY = "touches" in e ? e.touches[0].clientY : e.clientY;
+    ctx.beginPath();
+    ctx.moveTo(clientX - rect.left, clientY - rect.top);
+  }
+
+  function draw(e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) {
+    if (!isDrawing) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const rect = canvas.getBoundingClientRect();
+    const clientX = "touches" in e ? e.touches[0].clientX : e.clientX;
+    const clientY = "touches" in e ? e.touches[0].clientY : e.clientY;
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#ff066d";
+    ctx.lineTo(clientX - rect.left, clientY - rect.top);
+    ctx.stroke();
+  }
+
+  function stopDrawing() {
+    setIsDrawing(false);
+  }
+
+  function clearCanvas() {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    setHasDrawn(false);
+  }
+
   async function handleSignProposal(e: React.FormEvent) {
     e.preventDefault();
     if (!signerName.trim()) return;
 
     setIsSubmittingSign(true);
+
+    let signatureDataUrl = `digital_sig_${Date.now()}`;
+    if (canvasRef.current && hasDrawn) {
+      signatureDataUrl = canvasRef.current.toDataURL("image/png");
+    }
 
     try {
       const res = await fetch(`/api/proposals/${slug}`, {
@@ -38,7 +103,7 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
         body: JSON.stringify({
           action: "sign",
           signedByName: signerName,
-          signatureDataUrl: `digital_sig_${Date.now()}`,
+          signatureDataUrl,
           selectedTierName: selectedTier,
         }),
       });
@@ -98,145 +163,145 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
             </span>
             {paySuccess ? (
               <span className="px-3 py-1 rounded-full bg-green-500/20 text-green-400 text-xs font-bold border border-green-500/30 flex items-center gap-1.5">
-                <ShieldCheck className="h-4 w-4" />
-                <span>CONTRACT SIGNED & DEPOSIT PAID</span>
+                <Check className="h-3.5 w-3.5" />
+                <span>Paid & Retained</span>
               </span>
             ) : signSuccess ? (
-              <span className="px-3 py-1 rounded-full bg-brand-pink/20 text-brand-pink text-xs font-bold border border-brand-pink/30">
-                SIGNED — READY FOR DEPOSIT
+              <span className="px-3 py-1 rounded-full bg-blue-500/20 text-blue-400 text-xs font-bold border border-blue-500/30 flex items-center gap-1.5">
+                <Check className="h-3.5 w-3.5" />
+                <span>Agreement Signed</span>
               </span>
             ) : (
-              <span className="px-3 py-1 rounded-full bg-white/5 text-brand-lilac text-xs font-bold border border-white/10">
-                PENDING REVIEW
+              <span className="px-3 py-1 rounded-full bg-brand-pink/20 text-brand-pink text-xs font-bold border border-brand-pink/30 flex items-center gap-1.5 animate-pulse">
+                <span>Action Required</span>
               </span>
             )}
           </div>
         </div>
       </header>
 
-      {/* Main Proposal Container */}
+      {/* Main Content Area */}
       <main className="max-w-4xl mx-auto px-6 py-12 space-y-12">
-        {/* Hero Title Block */}
-        <div className="p-8 rounded-3xl border border-brand-purple/20 bg-linear-to-br from-[#1d0225] to-[#130219] relative overflow-hidden space-y-4">
-          <div className="absolute top-0 right-0 p-8 text-brand-pink/10 pointer-events-none">
-            <FileText className="h-48 w-48 -mr-12 -mt-12" />
+        {/* Title Hero */}
+        <div className="space-y-4 border-b border-white/10 pb-8">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-pink/10 border border-brand-pink/20 text-brand-pink text-xs font-extrabold uppercase tracking-wider">
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>Interactive Engagement Proposal</span>
           </div>
-
-          <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-brand-pink text-white inline-block">
-            CUSTOM PROJECT PROPOSAL
-          </span>
 
           <h1 className="text-3xl md:text-5xl font-black text-white tracking-tight leading-tight">
             {proposal.title}
           </h1>
 
-          <div className="flex flex-wrap items-center gap-6 pt-4 text-xs text-brand-lilac/70 border-t border-white/10">
-            <div>
-              <span className="block text-[9px] uppercase tracking-wider font-bold text-brand-lilac/40">Prepared For</span>
-              <span className="text-white font-bold text-sm">{proposal.clientName} ({proposal.clientCompany})</span>
-            </div>
-            <div>
-              <span className="block text-[9px] uppercase tracking-wider font-bold text-brand-lilac/40">Date Prepared</span>
-              <span className="text-white font-bold text-sm">{new Date(proposal.createdAt).toLocaleDateString()}</span>
-            </div>
+          <div className="flex flex-wrap items-center gap-4 text-xs text-brand-lilac/70 pt-2">
+            <span>Client: <strong className="text-white">{proposal.clientName}</strong></span>
+            {proposal.clientCompany && (
+              <span>Company: <strong className="text-white">{proposal.clientCompany}</strong></span>
+            )}
+            <span>Created: <strong className="text-white">{new Date(proposal.createdAt).toLocaleDateString()}</strong></span>
           </div>
         </div>
 
-        {/* Section 1: Executive Summary & Problem */}
+        {/* Section 1: Problem Statement */}
         <section className="space-y-4">
-          <h2 className="text-xl font-bold text-white flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-brand-pink" />
-            <span>1. Problem & Context</span>
+          <h2 className="text-xl font-extrabold text-white flex items-center gap-2 border-b border-white/5 pb-2">
+            <span className="text-brand-pink font-mono text-sm">01.</span>
+            <span>Problem Assessment & Current Bottlenecks</span>
           </h2>
-          <div className="p-6 rounded-2xl border border-white/5 bg-[#130219]/60 text-sm text-brand-lilac leading-relaxed whitespace-pre-wrap">
+          <div className="p-6 rounded-2xl bg-[#130219]/70 border border-brand-purple/15 text-sm leading-relaxed text-brand-lilac/90 whitespace-pre-wrap font-sans">
             {proposal.problemStatement}
           </div>
         </section>
 
-        {/* Section 2: Solution Strategy */}
+        {/* Section 2: Proposed Solution */}
         <section className="space-y-4">
-          <h2 className="text-xl font-bold text-white flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-brand-purple" />
-            <span>2. Proposed Solution Strategy</span>
+          <h2 className="text-xl font-extrabold text-white flex items-center gap-2 border-b border-white/5 pb-2">
+            <span className="text-brand-pink font-mono text-sm">02.</span>
+            <span>Tailored Solution Architecture</span>
           </h2>
-          <div className="p-6 rounded-2xl border border-white/5 bg-[#130219]/60 text-sm text-brand-lilac leading-relaxed whitespace-pre-wrap">
+          <div className="p-6 rounded-2xl bg-[#130219]/70 border border-brand-purple/15 text-sm leading-relaxed text-brand-lilac/90 whitespace-pre-wrap font-sans">
             {proposal.proposedSolution}
           </div>
         </section>
 
-        {/* Section 3: Deliverables Grid */}
-        <section className="space-y-4">
-          <h2 className="text-xl font-bold text-white flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-brand-orange" />
-            <span>3. Core Deliverables & Scope</span>
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {proposal.deliverables?.map((deliv: string, idx: number) => (
-              <div
-                key={idx}
-                className="p-4 rounded-xl border border-brand-purple/10 bg-[#1d0225]/40 flex items-start gap-3"
-              >
-                <div className="p-1 rounded-full bg-brand-pink/20 text-brand-pink shrink-0 mt-0.5">
-                  <Check className="h-3.5 w-3.5" />
+        {/* Section 3: Deliverables */}
+        {proposal.deliverables && proposal.deliverables.length > 0 && (
+          <section className="space-y-4">
+            <h2 className="text-xl font-extrabold text-white flex items-center gap-2 border-b border-white/5 pb-2">
+              <span className="text-brand-pink font-mono text-sm">03.</span>
+              <span>Scope of Deliverables</span>
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {proposal.deliverables.map((item: string, idx: number) => (
+                <div
+                  key={idx}
+                  className="p-4 rounded-xl bg-[#130219]/50 border border-brand-purple/10 flex items-start gap-3"
+                >
+                  <div className="h-5 w-5 rounded-full bg-brand-pink/20 text-brand-pink flex items-center justify-center shrink-0 mt-0.5 text-xs font-bold">
+                    ✓
+                  </div>
+                  <span className="text-xs font-medium text-white/90 leading-relaxed">{item}</span>
                 </div>
-                <span className="text-xs font-semibold text-white leading-snug">{deliv}</span>
-              </div>
-            ))}
-          </div>
-        </section>
+              ))}
+            </div>
+          </section>
+        )}
 
-        {/* Section 4: Interactive Investment & Pricing Tiers */}
+        {/* Section 4: Pricing Tiers & Package Selection */}
         <section className="space-y-6">
           <div>
-            <h2 className="text-xl font-bold text-white flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-green-400" />
-              <span>4. Select Investment Package</span>
+            <h2 className="text-xl font-extrabold text-white flex items-center gap-2 border-b border-white/5 pb-2">
+              <span className="text-brand-pink font-mono text-sm">04.</span>
+              <span>Select Your Investment Package</span>
             </h2>
             <p className="text-xs text-brand-lilac/70 mt-1">
-              Choose the package tier that best aligns with your timeline and target impact.
+              Select the tier that aligns with your execution velocity and strategic objectives.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {proposal.pricingTiers?.map((tier: any, idx: number) => {
               const isSelected = selectedTier === tier.name;
               return (
                 <div
                   key={idx}
-                  onClick={() => setSelectedTier(tier.name)}
-                  className={`p-6 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between space-y-6 ${
+                  onClick={() => !signSuccess && setSelectedTier(tier.name)}
+                  className={`p-6 rounded-2xl border transition-all relative flex flex-col justify-between ${
                     isSelected
-                      ? "border-brand-pink bg-brand-pink/10 shadow-[0_0_25px_rgba(255,6,109,0.2)] scale-[1.01]"
-                      : "border-brand-purple/20 bg-[#130219]/40 hover:border-brand-purple/40"
-                  }`}
+                      ? "border-brand-pink bg-[#2c0f33]/80 shadow-[0_0_30px_rgba(255,6,109,0.2)] scale-[1.02]"
+                      : "border-brand-purple/15 bg-[#130219]/50 hover:border-brand-purple/30 opacity-80"
+                  } ${!signSuccess ? "cursor-pointer" : "cursor-default"}`}
                 >
-                  <div className="space-y-3">
-                    <div className="flex justify-between items-center">
-                      <span className="text-xs font-extrabold uppercase tracking-wider text-brand-pink">
-                        {tier.recommended ? "RECOMMENDED OPTION" : `Tier ${idx + 1}`}
-                      </span>
-                      <input
-                        type="radio"
-                        name="pricingTier"
-                        checked={isSelected}
-                        onChange={() => setSelectedTier(tier.name)}
-                        className="h-4 w-4 accent-brand-pink cursor-pointer"
-                      />
+                  {tier.recommended && (
+                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full bg-brand-pink text-white text-[9px] font-black uppercase tracking-wider shadow-md">
+                      RECOMMENDED
                     </div>
-                    <h3 className="text-xl font-black text-white">{tier.name}</h3>
-                    <p className="text-xs text-brand-lilac/80">{tier.description}</p>
+                  )}
 
-                    <div className="pt-2">
-                      <span className="text-3xl font-black text-white">${tier.price}</span>
-                      <span className="text-xs text-brand-lilac/60 ml-1 font-semibold uppercase">
-                        /{tier.billingType}
-                      </span>
+                  <div className="space-y-4">
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <h3 className="text-base font-extrabold text-white">{tier.name}</h3>
+                        <p className="text-[11px] text-brand-lilac/70 mt-1 leading-snug">{tier.description}</p>
+                      </div>
+                      <div
+                        className={`h-5 w-5 rounded-full border flex items-center justify-center shrink-0 ${
+                          isSelected ? "border-brand-pink bg-brand-pink text-white" : "border-white/20"
+                        }`}
+                      >
+                        {isSelected && <Check className="h-3 w-3 stroke-[3]" />}
+                      </div>
                     </div>
 
-                    {tier.features?.length > 0 && (
-                      <div className="space-y-2 pt-4 border-t border-white/5">
+                    <div className="py-2">
+                      <span className="text-3xl font-black text-white">${tier.price.toLocaleString()}</span>
+                      <span className="text-xs text-brand-lilac/60 ml-1.5 capitalize">/{tier.billingType}</span>
+                    </div>
+
+                    {tier.features && tier.features.length > 0 && (
+                      <div className="space-y-2 pt-2 border-t border-white/10">
                         {tier.features.map((feat: string, fIdx: number) => (
-                          <div key={fIdx} className="flex items-center gap-2 text-xs text-brand-lilac">
+                          <div key={fIdx} className="flex items-center gap-2 text-xs text-white/90">
                             <Check className="h-3.5 w-3.5 text-brand-pink shrink-0" />
                             <span>{feat}</span>
                           </div>
@@ -245,15 +310,19 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
                     )}
                   </div>
 
-                  <button
-                    className={`w-full py-2.5 rounded-xl text-xs font-extrabold transition-all ${
-                      isSelected
-                        ? "bg-brand-pink text-white shadow-md"
-                        : "bg-white/5 text-brand-lilac hover:bg-white/10"
-                    }`}
-                  >
-                    {isSelected ? "PACKAGE SELECTED" : "SELECT THIS PACKAGE"}
-                  </button>
+                  <div className="pt-6 mt-4">
+                    <button
+                      type="button"
+                      disabled={signSuccess}
+                      className={`w-full py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${
+                        isSelected
+                          ? "bg-brand-pink text-white shadow-[0_0_15px_rgba(255,6,109,0.3)]"
+                          : "bg-white/5 hover:bg-white/10 text-brand-lilac"
+                      }`}
+                    >
+                      {isSelected ? "Selected Tier" : "Choose Tier"}
+                    </button>
+                  </div>
                 </div>
               );
             })}
@@ -265,7 +334,7 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
           <div className="border-b border-white/10 pb-4">
             <h2 className="text-2xl font-black text-white">5. Accept & Sign Agreement</h2>
             <p className="text-xs text-brand-lilac/70 mt-1">
-              Selected Package: <strong className="text-brand-pink">{selectedTier}</strong> (${activeTierObj?.price})
+              Selected Package: <strong className="text-brand-pink">{selectedTier}</strong> (${activeTierObj?.price?.toLocaleString()})
             </p>
           </div>
 
@@ -283,10 +352,10 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
             <div className="space-y-6">
               {/* Step A: Signature Form */}
               {!signSuccess ? (
-                <form onSubmit={handleSignProposal} className="space-y-4">
+                <form onSubmit={handleSignProposal} className="space-y-5">
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-brand-lilac mb-1.5">
-                      Type Full Legal Name to Sign
+                      Type Full Legal Name *
                     </label>
                     <input
                       type="text"
@@ -296,6 +365,43 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
                       className="w-full px-4 py-3 bg-[#1d0225] border border-brand-purple/20 rounded-xl text-sm font-semibold text-white placeholder-brand-lilac/40 focus:border-brand-pink outline-none"
                       required
                     />
+                  </div>
+
+                  {/* HTML5 Canvas Signature Pad */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-xs font-bold uppercase tracking-wider text-brand-lilac flex items-center gap-1.5">
+                        <PenTool className="h-3.5 w-3.5 text-brand-pink" />
+                        <span>Draw Your Signature</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={clearCanvas}
+                        className="text-[10px] text-brand-lilac/60 hover:text-white flex items-center gap-1 hover:underline"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        <span>Clear Pad</span>
+                      </button>
+                    </div>
+
+                    <div className="p-1 rounded-xl bg-[#1d0225] border border-brand-purple/20">
+                      <canvas
+                        ref={canvasRef}
+                        width={600}
+                        height={140}
+                        onMouseDown={startDrawing}
+                        onMouseMove={draw}
+                        onMouseUp={stopDrawing}
+                        onMouseLeave={stopDrawing}
+                        onTouchStart={startDrawing}
+                        onTouchMove={draw}
+                        onTouchEnd={stopDrawing}
+                        className="w-full h-32 bg-[#130219] rounded-lg cursor-crosshair touch-none"
+                      />
+                    </div>
+                    <span className="text-[10px] text-brand-lilac/50 block mt-1">
+                      Use your mouse, finger, or stylus to sign above.
+                    </span>
                   </div>
 
                   <button
@@ -319,17 +425,36 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
               ) : (
                 /* Step B: Payment Checkout Deposit */
                 <div className="space-y-4 p-6 rounded-2xl bg-brand-pink/5 border border-brand-pink/20">
-                  <div className="flex items-center gap-2 text-green-400 font-bold text-xs">
-                    <Check className="h-4 w-4" />
-                    <span>Signed by {proposal.signature?.signedByName || signerName}</span>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
+                    <div className="flex items-center gap-2 text-green-400 font-bold text-xs">
+                      <Check className="h-4 w-4" />
+                      <span>Legally Signed by {proposal.signature?.signedByName || signerName}</span>
+                    </div>
+
+                    {proposal.signature?.signedAt && (
+                      <span className="text-[10px] text-brand-lilac/60">
+                        Timestamp: {new Date(proposal.signature.signedAt).toLocaleString()}
+                      </span>
+                    )}
                   </div>
 
-                  <div className="flex items-center justify-between py-3 border-y border-white/10">
+                  {proposal.signature?.signatureDataUrl && proposal.signature.signatureDataUrl.startsWith("data:image") && (
+                    <div className="p-3 bg-[#1d0225] rounded-xl border border-white/5 max-w-xs">
+                      <span className="text-[9px] text-brand-lilac/50 block uppercase font-bold mb-1">Captured Signature</span>
+                      <img
+                        src={proposal.signature.signatureDataUrl}
+                        alt="Client Signature"
+                        className="max-h-16 object-contain"
+                      />
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between py-3 border-b border-white/10">
                     <div>
                       <span className="text-xs font-bold text-white block">Initial Deposit Due</span>
                       <span className="text-[10px] text-brand-lilac/60">Locks in Project Kickoff Slot</span>
                     </div>
-                    <span className="text-2xl font-black text-white">${activeTierObj?.price}</span>
+                    <span className="text-2xl font-black text-white">${activeTierObj?.price?.toLocaleString()}</span>
                   </div>
 
                   <button
@@ -345,7 +470,7 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
                     ) : (
                       <>
                         <CreditCard className="h-4.5 w-4.5" />
-                        <span>PAY ${activeTierObj?.price} DEPOSIT NOW</span>
+                        <span>PAY ${activeTierObj?.price?.toLocaleString()} DEPOSIT NOW</span>
                       </>
                     )}
                   </button>
