@@ -1,4 +1,4 @@
-import { Schema, Document, model, models } from "mongoose";
+import { Schema, Document, Model, model, models } from "mongoose";
 
 export interface IWaitlistEntry extends Document {
   name: string;
@@ -45,7 +45,6 @@ const WaitlistSchema = new Schema<IWaitlistEntry>({
   },
 });
 
-const Waitlist =
-  models.Waitlist || model<IWaitlistEntry>("Waitlist", WaitlistSchema);
+const Waitlist = (models.Waitlist as Model<IWaitlistEntry>) || model<IWaitlistEntry>("Waitlist", WaitlistSchema);
 
 export default Waitlist;

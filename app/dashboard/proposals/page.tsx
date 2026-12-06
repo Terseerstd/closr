@@ -1,49 +1,33 @@
-import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
-import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
 import DashboardShell from "@/components/DashboardShell";
+import { requirePageSession } from "@/lib/auth";
+import { logoutAction } from "@/lib/actions";
+import dbConnect from "@/lib/db";
+import Lead from "@/models/Lead";
+import { leadToProposalPrefill } from "@/lib/leadPrefill";
 import ProposalGeneratorClient from "./ProposalGeneratorClient";
 
-const JWT_SECRET = process.env.JWT_SECRET || "fallback_secret";
+export const metadata = { title: "Proposals" };
 
-async function handleLogout() {
-  "use server";
-  const cookieStore = await cookies();
-  cookieStore.delete("token");
-  redirect("/login");
-}
+export default async function ProposalsPage({ searchParams }: { searchParams: Promise<{ lead?: string }> }) {
+  const { session, username, userInitials } = await requirePageSession();
+  const { lead: leadId } = await searchParams;
 
-export default async function ProposalsPage() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("token")?.value;
-
-  if (!token) {
-    redirect("/login");
+  let prefill = null;
+  if (leadId && mongoose.isValidObjectId(leadId)) {
+    await dbConnect();
+    const lead = await Lead.findOne({ _id: leadId, userId: session.userId });
+    if (lead) prefill = leadToProposalPrefill(lead);
   }
-
-  let decoded: any = null;
-  try {
-    decoded = jwt.verify(token, JWT_SECRET);
-  } catch (err) {
-    redirect("/login");
-  }
-
-  const username = decoded?.name || "User";
-  const userInitials = username
-    .split(" ")
-    .map((n: string) => n[0])
-    .join("")
-    .toUpperCase()
-    .substring(0, 2);
 
   return (
     <DashboardShell
       username={username}
       userInitials={userInitials}
       activePath="/dashboard/proposals"
-      onLogout={handleLogout}
+      onLogout={logoutAction}
     >
-      <ProposalGeneratorClient />
+      <ProposalGeneratorClient key={prefill?.leadId || "blank"} prefill={prefill} />
     </DashboardShell>
   );
 }

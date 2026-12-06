@@ -1,14 +1,14 @@
 "use client";
 
 import { useState, useRef } from "react";
+import PrintButton from "@/components/PrintButton";
+import type { PublicProposal, PublicTier } from "@/lib/publicProposal";
 import {
   Check,
   ShieldCheck,
   CreditCard,
   Sparkles,
-  FileText,
   Lock,
-  ArrowRight,
   Loader2,
   PartyPopper,
   RotateCcw,
@@ -16,11 +16,20 @@ import {
 } from "lucide-react";
 
 interface PublicProposalClientProps {
-  proposal: any;
+  proposal: PublicProposal;
   slug: string;
+  currency: string;
+  paymentNotice?: "failed" | "unverified" | null;
+  ownerPreview?: boolean;
 }
 
-export default function PublicProposalClient({ proposal: initialProposal, slug }: PublicProposalClientProps) {
+export default function PublicProposalClient({
+  proposal: initialProposal,
+  slug,
+  currency,
+  paymentNotice = null,
+  ownerPreview = false,
+}: PublicProposalClientProps) {
   const [proposal, setProposal] = useState(initialProposal);
   const [selectedTier, setSelectedTier] = useState<string>(
     proposal.selectedTierName || proposal.pricingTiers?.[0]?.name || ""
@@ -30,6 +39,7 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
   const [signerName, setSignerName] = useState("");
   const [isSubmittingSign, setIsSubmittingSign] = useState(false);
   const [signSuccess, setSignSuccess] = useState(proposal.signature?.signed || false);
+  const [signError, setSignError] = useState("");
 
   // Interactive Canvas Signature Pad
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -38,9 +48,23 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
 
   // Payment state
   const [isSubmittingPay, setIsSubmittingPay] = useState(false);
-  const [paySuccess, setPaySuccess] = useState(proposal.payment?.paid || false);
+  const [payError, setPayError] = useState<string>(
+    paymentNotice === "failed"
+      ? "We could not confirm your payment. If you were charged, please contact us with your payment reference."
+      : paymentNotice === "unverified"
+        ? "Your payment is being confirmed. Refresh this page in a minute to see the update."
+        : ""
+  );
+  const paySuccess = Boolean(proposal.payment?.paid);
 
-  const activeTierObj = proposal.pricingTiers?.find((t: any) => t.name === selectedTier) || proposal.pricingTiers?.[0];
+  const formatMoney = (amount: number | undefined) =>
+    new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency: proposal.payment?.currency || currency,
+      maximumFractionDigits: 0,
+    }).format(amount || 0);
+
+  const activeTierObj = proposal.pricingTiers?.find((t: PublicTier) => t.name === selectedTier) || proposal.pricingTiers?.[0];
 
   function startDrawing(e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) {
     const canvas = canvasRef.current;
@@ -89,12 +113,14 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
     e.preventDefault();
     if (!signerName.trim()) return;
 
-    setIsSubmittingSign(true);
-
-    let signatureDataUrl = `digital_sig_${Date.now()}`;
-    if (canvasRef.current && hasDrawn) {
-      signatureDataUrl = canvasRef.current.toDataURL("image/png");
+    if (!canvasRef.current || !hasDrawn) {
+      setSignError("Please draw your signature in the pad above.");
+      return;
     }
+
+    setIsSubmittingSign(true);
+    setSignError("");
+    const signatureDataUrl = canvasRef.current.toDataURL("image/png");
 
     try {
       const res = await fetch(`/api/proposals/${slug}`, {
@@ -109,12 +135,14 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
       });
 
       const data = await res.json();
-      if (res.ok) {
-        setSignSuccess(true);
-        if (data.proposal) setProposal(data.proposal);
+      if (!res.ok) {
+        throw new Error(data.error || "Could not save your signature. Please try again.");
       }
+      setSignSuccess(true);
+      if (data.proposal) setProposal(data.proposal);
     } catch (err) {
       console.error("Signature failed", err);
+      setSignError(err instanceof Error ? err.message : "Could not save your signature. Please try again.");
     } finally {
       setIsSubmittingSign(false);
     }
@@ -122,32 +150,26 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
 
   async function handlePayment() {
     setIsSubmittingPay(true);
+    setPayError("");
     try {
-      const res = await fetch(`/api/proposals/${slug}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "pay",
-          amount: activeTierObj?.price || 0,
-        }),
-      });
-
+      const res = await fetch(`/api/proposals/${slug}/pay`, { method: "POST" });
       const data = await res.json();
-      if (res.ok) {
-        setPaySuccess(true);
-        if (data.proposal) setProposal(data.proposal);
+      if (!res.ok || !data.authorizationUrl) {
+        throw new Error(data.error || "Could not start payment. Please try again.");
       }
+      // Hand off to Paystack checkout; Paystack redirects back to this page with ?reference=...
+      window.location.assign(data.authorizationUrl);
     } catch (err) {
       console.error("Payment failed", err);
-    } finally {
+      setPayError(err instanceof Error ? err.message : "Could not start payment. Please try again.");
       setIsSubmittingPay(false);
     }
   }
 
   return (
-    <div className="min-h-screen bg-[#0d0111] text-white font-sans selection:bg-brand-pink selection:text-white">
+    <div className="min-h-screen bg-[#0d0111] text-white font-sans selection:bg-brand-pink selection:text-white print:[filter:invert(1)_hue-rotate(180deg)] print:[print-color-adjust:exact]">
       {/* Top Banner Header */}
-      <header className="border-b border-white/10 bg-[#130219]/80 backdrop-blur-md sticky top-0 z-30 px-6 py-4">
+      <header className="border-b border-white/10 bg-[#130219]/80 backdrop-blur-md sticky top-0 z-30 px-6 py-4 print:static">
         <div className="max-w-5xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="text-xl font-bold tracking-tight text-white">Closr</span>
@@ -158,6 +180,7 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
           </div>
 
           <div className="flex items-center gap-3">
+            <PrintButton className="text-xs text-brand-lilac/70 hover:text-white" />
             <span className="text-xs text-brand-lilac/70 hidden md:inline-block">
               Prepared for <strong className="text-white">{proposal.clientCompany || proposal.clientName}</strong>
             </span>
@@ -179,6 +202,12 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
           </div>
         </div>
       </header>
+
+      {ownerPreview && (
+        <div className="bg-brand-purple/30 border-b border-brand-purple/40 px-6 py-2.5 text-center text-xs text-white print:hidden">
+          Owner preview{proposal.status === "draft" ? " · this draft is only visible to you until you send it" : " · your own views are not counted"}
+        </div>
+      )}
 
       {/* Main Content Area */}
       <main className="max-w-4xl mx-auto px-6 py-12 space-y-12">
@@ -260,7 +289,7 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {proposal.pricingTiers?.map((tier: any, idx: number) => {
+            {proposal.pricingTiers?.map((tier: PublicTier, idx: number) => {
               const isSelected = selectedTier === tier.name;
               return (
                 <div
@@ -294,7 +323,7 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
                     </div>
 
                     <div className="py-2">
-                      <span className="text-3xl font-black text-white">${tier.price.toLocaleString()}</span>
+                      <span className="text-3xl font-black text-white">{formatMoney(tier.price)}</span>
                       <span className="text-xs text-brand-lilac/60 ml-1.5 capitalize">/{tier.billingType}</span>
                     </div>
 
@@ -334,7 +363,7 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
           <div className="border-b border-white/10 pb-4">
             <h2 className="text-2xl font-black text-white">5. Accept & Sign Agreement</h2>
             <p className="text-xs text-brand-lilac/70 mt-1">
-              Selected Package: <strong className="text-brand-pink">{selectedTier}</strong> (${activeTierObj?.price?.toLocaleString()})
+              Selected Package: <strong className="text-brand-pink">{selectedTier}</strong> ({formatMoney(activeTierObj?.price)})
             </p>
           </div>
 
@@ -343,7 +372,7 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
               <div className="inline-flex p-3 rounded-full bg-green-500/20 text-green-400">
                 <PartyPopper className="h-8 w-8" />
               </div>
-              <h3 className="text-lg font-extrabold text-white">Proposal Fully Signed & Deposit Received!</h3>
+              <h3 className="text-lg font-extrabold text-white">Proposal Signed & Payment Received!</h3>
               <p className="text-xs text-green-200 max-w-md mx-auto">
                 Thank you! Your agreement is locked in. We will reach out within 24 hours with your onboarding portal link and kickoff calendar invite.
               </p>
@@ -352,7 +381,7 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
             <div className="space-y-6">
               {/* Step A: Signature Form */}
               {!signSuccess ? (
-                <form onSubmit={handleSignProposal} className="space-y-5">
+                <form onSubmit={handleSignProposal} className="space-y-5 print:hidden">
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-brand-lilac mb-1.5">
                       Type Full Legal Name *
@@ -404,6 +433,12 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
                     </span>
                   </div>
 
+                  {signError && (
+                    <p className="text-xs text-red-300 bg-red-950/40 border border-red-500/30 rounded-xl px-4 py-3">
+                      {signError}
+                    </p>
+                  )}
+
                   <button
                     type="submit"
                     disabled={isSubmittingSign}
@@ -441,6 +476,7 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
                   {proposal.signature?.signatureDataUrl && proposal.signature.signatureDataUrl.startsWith("data:image") && (
                     <div className="p-3 bg-[#1d0225] rounded-xl border border-white/5 max-w-xs">
                       <span className="text-[9px] text-brand-lilac/50 block uppercase font-bold mb-1">Captured Signature</span>
+                      {/* eslint-disable-next-line @next/next/no-img-element -- data: URL, nothing to optimise */}
                       <img
                         src={proposal.signature.signatureDataUrl}
                         alt="Client Signature"
@@ -451,11 +487,18 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
 
                   <div className="flex items-center justify-between py-3 border-b border-white/10">
                     <div>
-                      <span className="text-xs font-bold text-white block">Initial Deposit Due</span>
+                      <span className="text-xs font-bold text-white block">Amount Due</span>
                       <span className="text-[10px] text-brand-lilac/60">Locks in Project Kickoff Slot</span>
                     </div>
-                    <span className="text-2xl font-black text-white">${activeTierObj?.price?.toLocaleString()}</span>
+                    <span className="text-2xl font-black text-white">{formatMoney(activeTierObj?.price)}</span>
                   </div>
+
+                  <div className="print:hidden space-y-4">
+                  {payError && (
+                    <p className="text-xs text-red-300 bg-red-950/40 border border-red-500/30 rounded-xl px-4 py-3">
+                      {payError}
+                    </p>
+                  )}
 
                   <button
                     onClick={handlePayment}
@@ -465,15 +508,20 @@ export default function PublicProposalClient({ proposal: initialProposal, slug }
                     {isSubmittingPay ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        <span>PROCESSING STRIPE PAYMENT...</span>
+                        <span>REDIRECTING TO SECURE CHECKOUT...</span>
                       </>
                     ) : (
                       <>
                         <CreditCard className="h-4.5 w-4.5" />
-                        <span>PAY ${activeTierObj?.price?.toLocaleString()} DEPOSIT NOW</span>
+                        <span>PAY {formatMoney(activeTierObj?.price)} NOW</span>
                       </>
                     )}
                   </button>
+                  <p className="text-[10px] text-brand-lilac/50 text-center flex items-center justify-center gap-1.5">
+                    <Lock className="h-3 w-3" />
+                    <span>Payments are processed securely by Paystack.</span>
+                  </p>
+                  </div>
                 </div>
               )}
             </div>

@@ -23,7 +23,7 @@ export async function generateContentWithFallback({
   }
 
   const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
-  let lastError: any = null;
+  let lastError: unknown = null;
 
   for (const model of CANDIDATE_MODELS) {
     try {
@@ -40,11 +40,13 @@ export async function generateContentWithFallback({
       if (response && response.text) {
         return response.text;
       }
-    } catch (err: any) {
-      console.warn(`[AI] Model ${model} failed: ${err.message}. Retrying fallback model...`);
+    } catch (err: unknown) {
+      console.warn(`[AI] Model ${model} failed: ${err instanceof Error ? err.message : err}. Retrying fallback model...`);
       lastError = err;
     }
   }
 
-  throw new Error(lastError?.message || "All Gemini candidate models failed to generate content.");
+  throw new Error(
+    (lastError instanceof Error && lastError.message) || "All Gemini candidate models failed to generate content."
+  );
 }

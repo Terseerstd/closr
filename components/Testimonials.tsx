@@ -63,7 +63,7 @@ export default function Testimonials() {
                 
                 {/* Quote */}
                 <p className="text-sm md:text-base leading-relaxed text-white/90 italic mb-8">
-                  "{test.quote}"
+                  &ldquo;{test.quote}&rdquo;
                 </p>
               </div>
 

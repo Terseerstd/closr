@@ -15,7 +15,7 @@ export default function Pricing() {
         "Generic templates",
         "Standard support",
       ],
-      btnText: "Promote Free",
+      btnText: "Start free",
       highlight: false,
     },
     {
@@ -28,7 +28,7 @@ export default function Pricing() {
         "Brand customization",
         "Email support",
       ],
-      btnText: "Promote Startup",
+      btnText: "Choose Startup",
       highlight: false,
     },
     {
@@ -42,7 +42,7 @@ export default function Pricing() {
         "Custom domain mapping",
         "Priority 24/7 support",
       ],
-      btnText: "Promote Professional",
+      btnText: "Choose Professional",
       highlight: true,
     },
     {
@@ -56,7 +56,7 @@ export default function Pricing() {
         "Dedicated account manager",
         "API integration access",
       ],
-      btnText: "Promote Agency",
+      btnText: "Choose Agency",
       highlight: false,
     },
   ];

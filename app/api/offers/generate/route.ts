@@ -1,25 +1,17 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import jwt from "jsonwebtoken";
-import { generateContentWithFallback } from "@/lib/ai";
-
-const JWT_SECRET = process.env.JWT_SECRET || "fallback_secret";
+import { getSession } from "@/lib/auth";
+import { generateValidatedJson, offerSchema } from "@/lib/aiSchemas";
+import { rateLimit } from "@/lib/rateLimit";
 
 export async function POST(req: Request) {
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("token")?.value;
-
-    if (!token) {
+    const session = await getSession();
+    if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    let decoded: any = null;
-    try {
-      decoded = jwt.verify(token, JWT_SECRET);
-    } catch (err) {
-      return NextResponse.json({ error: "Invalid token" }, { status: 401 });
-    }
+    const limited = rateLimit(`ai:${session.userId}`, 30, 60 * 60 * 1000);
+    if (limited) return limited;
 
     const { category, targetAudience, coreProblem, expertise, priceRange } = await req.json();
 
@@ -61,21 +53,13 @@ export async function POST(req: Request) {
     
     Ensure price is a numeric integer without currency symbols. billingType MUST be one of: "one-time", "monthly", or "milestone".`;
 
-    const responseText = await generateContentWithFallback({ prompt, jsonMode: true });
-
-    let data;
-    try {
-      data = JSON.parse(responseText || "{}");
-    } catch (e) {
-      const cleanedText = (responseText || "").replace(/```json/g, "").replace(/```/g, "").trim();
-      data = JSON.parse(cleanedText);
-    }
+    const data = await generateValidatedJson(prompt, offerSchema);
 
     return NextResponse.json({ success: true, offer: data });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Offer generation error:", error);
     return NextResponse.json(
-      { error: error.message || "Failed to generate offer packages." },
+      { error: error instanceof Error ? error.message : "Failed to generate offer packages." },
       { status: 500 }
     );
   }

@@ -20,18 +20,12 @@ function VerifyForm() {
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   useEffect(() => {
-    // Read email from query parameters or session storage
-    const emailParam = searchParams.get("email");
-    if (emailParam) {
-      setEmail(emailParam);
-    } else {
-      const storedEmail = sessionStorage.getItem("verify_email");
-      if (storedEmail) {
-        setEmail(storedEmail);
-      } else {
-        setError("Missing email context. Please register first.");
-      }
-    }
+    // Read email from query parameters, or from sessionStorage (browser-only, so this runs after mount).
+    const email = searchParams.get("email") || sessionStorage.getItem("verify_email");
+    /* eslint-disable react-hooks/set-state-in-effect -- syncing from URL/sessionStorage on mount */
+    if (email) setEmail(email);
+    else setError("Missing email context. Please register first.");
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, [searchParams]);
 
   const handleChange = (index: number, value: string) => {
@@ -103,8 +97,8 @@ function VerifyForm() {
       setTimeout(() => {
         router.push("/dashboard");
       }, 1500);
-    } catch (err: any) {
-      setError(err.message || "Something went wrong. Please try again.");
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : "") || "Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -121,10 +115,10 @@ function VerifyForm() {
     setResendStatus("");
 
     try {
-      const response = await fetch("/api/auth/register", {
+      const response = await fetch("/api/auth/resend", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, name: "User", password: "resend_code_placeholder" }),
+        body: JSON.stringify({ email }),
       });
 
       const data = await response.json();
@@ -135,8 +129,8 @@ function VerifyForm() {
       setResendStatus("A new 6-digit verification code has been sent!");
       setCode(["", "", "", "", "", ""]);
       inputRefs.current[0]?.focus();
-    } catch (err: any) {
-      setError(err.message || "Failed to resend code. Please try again.");
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : "") || "Failed to resend code. Please try again.");
     } finally {
       setResending(false);
     }
@@ -246,7 +240,7 @@ function VerifyForm() {
 
               {/* Resend actions */}
               <div className="text-center mt-2">
-                <span className="text-xs text-brand-lilac/70">Didn't receive the code? </span>
+                <span className="text-xs text-brand-lilac/70">Didn&apos;t receive the code? </span>
                 <button
                   type="button"
                   onClick={handleResend}

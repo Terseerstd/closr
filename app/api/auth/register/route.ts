@@ -2,77 +2,63 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import dbConnect from "@/lib/db";
 import User from "@/models/User";
-import { sendVerificationEmail } from "@/lib/mailer";
+import { issueVerificationCode, normalizeEmail } from "@/lib/verification";
+import { generateUniqueHandle } from "@/lib/handle";
+import { rateLimit, getClientIp, FIFTEEN_MINUTES } from "@/lib/rateLimit";
+
+const MIN_PASSWORD_LENGTH = 8;
 
 export async function POST(req: Request) {
   try {
-    await dbConnect();
-    const { name, email, password } = await req.json();
+    const { name: rawName, email: rawEmail, password } = await req.json();
+    const name = typeof rawName === "string" ? rawName.trim() : "";
+    const email = normalizeEmail(rawEmail);
 
     if (!name || !email || !password) {
+      return NextResponse.json({ error: "Name, email, and password are required" }, { status: 400 });
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return NextResponse.json({ error: "Please enter a valid email address" }, { status: 400 });
+    }
+    if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
       return NextResponse.json(
-        { error: "Name, email, and password are required" },
+        { error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` },
         { status: 400 }
       );
     }
 
-    // Check if user already exists
-    const existingUser = await User.findOne({ email });
-    if (existingUser) {
-      // If user exists and is verified
-      if (existingUser.isVerified) {
-        return NextResponse.json(
-          { error: "Email is already registered" },
-          { status: 400 }
-        );
-      }
-      
-      // If user exists but is NOT verified, we will regenerate code and update
-      const verificationCode = Math.floor(100000 + Math.random() * 900000).toString();
-      const verificationCodeExpires = new Date(Date.now() + 15 * 60 * 1000); // 15 mins
-      
-      existingUser.name = name;
-      existingUser.password = await bcrypt.hash(password, 10);
-      existingUser.verificationCode = verificationCode;
-      existingUser.verificationCodeExpires = verificationCodeExpires;
-      await existingUser.save();
+    const limited =
+      rateLimit(`register:ip:${getClientIp(req)}`, 10, FIFTEEN_MINUTES) ||
+      rateLimit(`register:email:${email}`, 5, FIFTEEN_MINUTES);
+    if (limited) return limited;
 
-      await sendVerificationEmail(email, verificationCode);
-      return NextResponse.json(
-        { message: "Registration updated. Verification code sent.", email },
-        { status: 200 }
-      );
+    await dbConnect();
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const existingUser = await User.findOne({ email });
+
+    if (existingUser) {
+      if (existingUser.isVerified) {
+        return NextResponse.json({ error: "Email is already registered" }, { status: 400 });
+      }
+      // Unverified sign-up retried: update details and send a fresh code.
+      existingUser.name = name;
+      existingUser.password = hashedPassword;
+      await issueVerificationCode(existingUser);
+      return NextResponse.json({ message: "Registration updated. Verification code sent.", email }, { status: 200 });
     }
 
-    // Hash password
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    // Generate 6-digit verification code
-    const verificationCode = Math.floor(100000 + Math.random() * 900000).toString();
-    const verificationCodeExpires = new Date(Date.now() + 15 * 60 * 1000); // 15 mins
-
-    // Create user
-    await User.create({
+    const user = new User({
       name,
       email,
       password: hashedPassword,
       isVerified: false,
-      verificationCode,
-      verificationCodeExpires,
+      handle: await generateUniqueHandle(name),
     });
+    await issueVerificationCode(user); // saves the user, then emails the code
 
-    // Send verification email
-    await sendVerificationEmail(email, verificationCode);
-
-    return NextResponse.json(
-      { message: "User registered. Verification code sent.", email },
-      { status: 201 }
-    );
-  } catch (error: any) {
+    return NextResponse.json({ message: "User registered. Verification code sent.", email }, { status: 201 });
+  } catch (error: unknown) {
     console.error("Registration error:", error);
-    return NextResponse.json(
-      { error: error.message || "Something went wrong during registration" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Something went wrong during registration" }, { status: 500 });
   }
 }

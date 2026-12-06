@@ -2,27 +2,20 @@ import dbConnect from "@/lib/db";
 import User from "@/models/User";
 import PublicApplyClient from "./PublicApplyClient";
 import { notFound } from "next/navigation";
+import { HANDLE_PATTERN } from "@/lib/handle";
 
 export default async function PublicApplyPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   await dbConnect();
 
-  // Find user by id or email prefix
-  let targetUser = null;
-  try {
-    if (slug.match(/^[0-9a-fA-F]{24}$/)) {
-      targetUser = await User.findById(slug);
-    } else {
-      targetUser = await User.findOne({ email: new RegExp(`^${slug}@`, "i") });
-    }
-  } catch (err) {
-    // continue
-  }
+  // /apply/<handle>, or /apply/<userId> for links shared before handles existed.
+  const lookup = /^[0-9a-fA-F]{24}$/.test(slug)
+    ? { _id: slug }
+    : HANDLE_PATTERN.test(slug.toLowerCase())
+      ? { handle: slug.toLowerCase() }
+      : null;
 
-  if (!targetUser) {
-    // If not found, check if any user exists to serve as demo host
-    targetUser = await User.findOne();
-  }
+  const targetUser = lookup ? await User.findOne({ ...lookup, isVerified: true }).select("name businessName") : null;
 
   if (!targetUser) {
     notFound();
@@ -31,7 +24,7 @@ export default async function PublicApplyPage({ params }: { params: Promise<{ sl
   return (
     <PublicApplyClient
       targetUserId={targetUser._id.toString()}
-      serviceProviderName={targetUser.name}
+      serviceProviderName={targetUser.businessName || targetUser.name}
     />
   );
 }

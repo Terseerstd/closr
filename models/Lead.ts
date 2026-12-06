@@ -19,6 +19,15 @@ export interface ILead extends Document {
   recommendedOfferAngle: string;
   
   status: "new" | "contacted" | "call_scheduled" | "proposal_sent" | "archived";
+
+  // Discovery Call Assistant
+  preCallBrief?: Record<string, unknown>;
+  preCallBriefAt?: Date;
+  callNotes?: string;
+  callSummary?: Record<string, unknown>;
+  callSummaryAt?: Date;
+  proposalIds?: mongoose.Types.ObjectId[];
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -50,8 +59,16 @@ const LeadSchema = new Schema<ILead>(
       enum: ["new", "contacted", "call_scheduled", "proposal_sent", "archived"],
       default: "new",
     },
+
+    preCallBrief: { type: Schema.Types.Mixed },
+    preCallBriefAt: { type: Date },
+    callNotes: { type: String, maxlength: 50000 },
+    callSummary: { type: Schema.Types.Mixed },
+    callSummaryAt: { type: Date },
+    proposalIds: [{ type: Schema.Types.ObjectId, ref: "Proposal" }],
   },
   { timestamps: true }
 );
 
-export default mongoose.models.Lead || mongoose.model<ILead>("Lead", LeadSchema);
+export default (mongoose.models.Lead as mongoose.Model<ILead>) ||
+  mongoose.model<ILead>("Lead", LeadSchema);

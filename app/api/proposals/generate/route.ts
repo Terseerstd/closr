@@ -1,31 +1,29 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import jwt from "jsonwebtoken";
-import { generateContentWithFallback } from "@/lib/ai";
-
-const JWT_SECRET = process.env.JWT_SECRET || "fallback_secret";
+import { getSession } from "@/lib/auth";
+import { generateValidatedJson, proposalSchema } from "@/lib/aiSchemas";
+import { rateLimit } from "@/lib/rateLimit";
+import { getProposalQuota, quotaExceededMessage } from "@/lib/billing";
 
 export async function POST(req: Request) {
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("token")?.value;
-
-    if (!token) {
+    const session = await getSession();
+    if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    let decoded: any = null;
-    try {
-      decoded = jwt.verify(token, JWT_SECRET);
-    } catch (err) {
-      return NextResponse.json({ error: "Invalid token" }, { status: 401 });
+    const limited = rateLimit(`ai:${session.userId}`, 30, 60 * 60 * 1000);
+    if (limited) return limited;
+
+    const quota = await getProposalQuota(session.userId);
+    if (quota.remaining <= 0) {
+      return NextResponse.json({ error: quotaExceededMessage(quota.plan), upgrade: true }, { status: 402 });
     }
 
     const { clientName, clientCompany, clientEmail, discoveryNotes, selectedOffer } = await req.json();
 
-    if (!clientName || !clientCompany || !discoveryNotes) {
+    if (!clientName || !discoveryNotes) {
       return NextResponse.json(
-        { error: "Client Name, Company, and Discovery Notes are required." },
+        { error: "Client name and discovery notes are required." },
         { status: 400 }
       );
     }
@@ -38,7 +36,7 @@ export async function POST(req: Request) {
 
     Client Information:
     - Client Name: ${clientName}
-    - Client Company: ${clientCompany}
+    - Client Company: ${clientCompany || "Not provided (individual or unnamed business)"}
     - Client Email: ${clientEmail || "Not provided"}
 
     Discovery Call Notes & Context:
@@ -83,21 +81,13 @@ export async function POST(req: Request) {
 
     Ensure prices are integer numbers. billingType MUST be one of: "one-time", "monthly", or "milestone".`;
 
-    const responseText = await generateContentWithFallback({ prompt, jsonMode: true });
-
-    let data;
-    try {
-      data = JSON.parse(responseText || "{}");
-    } catch (e) {
-      const cleanedText = (responseText || "").replace(/```json/g, "").replace(/```/g, "").trim();
-      data = JSON.parse(cleanedText);
-    }
+    const data = await generateValidatedJson(prompt, proposalSchema);
 
     return NextResponse.json({ success: true, proposalData: data });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Proposal generation error:", error);
     return NextResponse.json(
-      { error: error.message || "Failed to generate AI proposal." },
+      { error: error instanceof Error ? error.message : "Failed to generate AI proposal." },
       { status: 500 }
     );
   }

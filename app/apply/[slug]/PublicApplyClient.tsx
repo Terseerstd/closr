@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { formatMoney } from "@/lib/money";
 import { Sparkles, CheckCircle2, ArrowRight, Loader2, ShieldCheck } from "lucide-react";
 
 interface PublicApplyClientProps {
@@ -17,7 +17,7 @@ export default function PublicApplyClient({
   const [email, setEmail] = useState("");
   const [company, setCompany] = useState("");
   const [website, setWebsite] = useState("");
-  const [budgetRange, setBudgetRange] = useState("$5,000 - $15,000");
+  const [budgetRange, setBudgetRange] = useState("");
   const [timeline, setTimeline] = useState("Immediate (Within 2 weeks)");
   const [projectDescription, setProjectDescription] = useState("");
 
@@ -52,8 +52,8 @@ export default function PublicApplyClient({
       }
 
       setSubmitted(true);
-    } catch (err: any) {
-      setError(err.message || "An error occurred while submitting. Please try again.");
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : "") || "An error occurred while submitting. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -181,16 +181,15 @@ export default function PublicApplyClient({
                   <label className="text-[11px] font-bold text-brand-lilac uppercase block mb-1.5">
                     Allocated Project Budget *
                   </label>
-                  <select
+                  <input
+                    type="text"
                     value={budgetRange}
                     onChange={(e) => setBudgetRange(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl bg-[#1d0225] border border-brand-purple/20 text-xs text-white focus:outline-none focus:border-brand-pink transition-all"
-                  >
-                    <option value="$2,500 - $5,000">$2,500 - $5,000</option>
-                    <option value="$5,000 - $15,000">$5,000 - $15,000 (Recommended Core)</option>
-                    <option value="$15,000 - $35,000">$15,000 - $35,000 (Growth/Scale)</option>
-                    <option value="$35,000+">$35,000+ (Enterprise Transformation)</option>
-                  </select>
+                    placeholder={`e.g. ${formatMoney(1000000)} - ${formatMoney(3000000)}`}
+                    maxLength={100}
+                    required
+                    className="w-full px-4 py-3 rounded-xl bg-[#1d0225] border border-brand-purple/20 text-xs text-white placeholder:text-brand-lilac/30 focus:outline-none focus:border-brand-pink transition-all"
+                  />
                 </div>
                 <div>
                   <label className="text-[11px] font-bold text-brand-lilac uppercase block mb-1.5">

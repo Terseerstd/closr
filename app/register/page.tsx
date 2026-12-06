@@ -26,6 +26,11 @@ export default function RegisterPage() {
       return;
     }
 
+    if (password.length < 8) {
+      setError("Password must be at least 8 characters.");
+      return;
+    }
+
     if (password !== confirmPassword) {
       setError("Passwords do not match.");
       return;
@@ -55,8 +60,8 @@ export default function RegisterPage() {
       setTimeout(() => {
         router.push(`/verify?email=${encodeURIComponent(email)}`);
       }, 1500);
-    } catch (err: any) {
-      setError(err.message || "Failed to create account. Please try again.");
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : "") || "Failed to create account. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -206,9 +211,9 @@ export default function RegisterPage() {
                 />
                 <label htmlFor="agree" className="text-[11px] leading-relaxed text-brand-lilac/80 select-none cursor-pointer">
                   I agree to the{" "}
-                  <Link href="#" className="text-brand-pink hover:underline font-semibold">Terms of Service</Link>
+                  <Link href="/terms" className="text-brand-pink hover:underline font-semibold">Terms of Service</Link>
                   {" "}and{" "}
-                  <Link href="#" className="text-brand-pink hover:underline font-semibold">Privacy Policy</Link>.
+                  <Link href="/privacy" className="text-brand-pink hover:underline font-semibold">Privacy Policy</Link>.
                 </label>
               </div>
 

@@ -1,16 +1,15 @@
-import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
 import Link from "next/link";
-import jwt from "jsonwebtoken";
 import DashboardShell from "@/components/DashboardShell";
+import { requirePageSession } from "@/lib/auth";
+import { logoutAction } from "@/lib/actions";
 import dbConnect from "@/lib/db";
 import Proposal from "@/models/Proposal";
 import Offer from "@/models/Offer";
 import Lead from "@/models/Lead";
+import { formatMoney } from "@/lib/money";
 import {
   TrendingUp,
   DollarSign,
-  Briefcase,
   Layers,
   Sparkles,
   FileText,
@@ -19,50 +18,19 @@ import {
   Eye,
   CheckCircle2,
   Clock,
-  ShieldAlert,
   ArrowUpRight
 } from "lucide-react";
 
-const JWT_SECRET = process.env.JWT_SECRET || "fallback_secret";
-
-// Logout action function
-async function handleLogout() {
-  "use server";
-  const cookieStore = await cookies();
-  cookieStore.delete("token");
-  redirect("/login");
-}
-
 export default async function DashboardPage() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("token")?.value;
-
-  if (!token) {
-    redirect("/login");
-  }
-
-  let decoded: any = null;
-  try {
-    decoded = jwt.verify(token, JWT_SECRET);
-  } catch (err) {
-    redirect("/login");
-  }
-
-  const username = decoded?.name || "User";
-  const userInitials = username
-    .split(" ")
-    .map((n: string) => n[0])
-    .join("")
-    .toUpperCase()
-    .substring(0, 2);
+  const { session, username, userInitials } = await requirePageSession();
 
   // Connect to DB and fetch real user data
   await dbConnect();
 
   const [proposals, offers, leads] = await Promise.all([
-    Proposal.find({ userId: decoded.userId }).sort({ updatedAt: -1 }),
-    Offer.find({ userId: decoded.userId }).sort({ createdAt: -1 }),
-    Lead.find({ userId: decoded.userId }).sort({ createdAt: -1 }),
+    Proposal.find({ userId: session.userId }).sort({ updatedAt: -1 }),
+    Offer.find({ userId: session.userId }).sort({ createdAt: -1 }),
+    Lead.find({ userId: session.userId }).sort({ createdAt: -1 }),
   ]);
 
   // Real calculations
@@ -78,8 +46,8 @@ export default async function DashboardPage() {
 
   proposals.forEach((p) => {
     // Determine proposal value
-    const selectedTier = p.pricingTiers?.find((t: any) => t.name === p.selectedTierName);
-    const recommendedTier = p.pricingTiers?.find((t: any) => t.recommended);
+    const selectedTier = p.pricingTiers?.find((t) => t.name === p.selectedTierName);
+    const recommendedTier = p.pricingTiers?.find((t) => t.recommended);
     const primaryTier = p.pricingTiers?.[0];
     const dealPrice = p.payment?.amount || selectedTier?.price || recommendedTier?.price || primaryTier?.price || 0;
 
@@ -98,14 +66,12 @@ export default async function DashboardPage() {
     } else if (["draft", "sent", "viewed", "signed"].includes(p.status)) {
       activePipelineValue += dealPrice;
       openOpportunities += 1;
-      if (p.status === "signed") {
-        wonCount += 1;
-      }
     }
   });
 
-  const totalProposalsCount = proposals.length;
-  const winRate = totalProposalsCount > 0 ? Math.round((wonCount / totalProposalsCount) * 100) : 0;
+  // Win rate = paid ÷ proposals that actually reached the client (drafts excluded).
+  const sentProposalsCount = proposals.filter((p) => p.status !== "draft").length;
+  const winRate = sentProposalsCount > 0 ? Math.round((wonCount / sentProposalsCount) * 100) : 0;
 
   // Real Dynamic AI Revenue Intelligence Insights
   const aiInsights: Array<{ title: string; category: string; description: string; actionText?: string; actionHref?: string; type: "alert" | "opportunity" | "info" }> = [];
@@ -179,7 +145,7 @@ export default async function DashboardPage() {
     subtitle: string;
     statusBadge: string;
     statusColor: string;
-    icon: any;
+    icon: React.ComponentType<{ className?: string }>;
     date: Date;
   }
 
@@ -190,7 +156,7 @@ export default async function DashboardPage() {
       activityList.push({
         id: `paid-${p._id}`,
         title: `Payment Received from ${p.clientCompany || p.clientName}`,
-        subtitle: `Amount: $${(p.payment.amount || 0).toLocaleString()} • Deal closed`,
+        subtitle: `Amount: ${formatMoney(p.payment.amount, p.payment.currency)} • Deal closed`,
         statusBadge: "Paid & Closed",
         statusColor: "text-emerald-400 bg-emerald-400/10 border-emerald-400/20",
         icon: CheckCircle2,
@@ -258,7 +224,7 @@ export default async function DashboardPage() {
     <DashboardShell
       username={username}
       userInitials={userInitials}
-      onLogout={handleLogout}
+      onLogout={logoutAction}
       activePath="/dashboard"
     >
       <main className="p-6 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
@@ -298,7 +264,7 @@ export default async function DashboardPage() {
             </div>
             <div className="my-3">
               <div className="text-3xl font-black text-white">
-                ${totalRevenue.toLocaleString()}
+                {formatMoney(totalRevenue)}
               </div>
               <div className="text-[10px] text-emerald-400 flex items-center gap-0.5 mt-1 font-semibold">
                 <span>Verified collected via closed deals</span>
@@ -314,7 +280,7 @@ export default async function DashboardPage() {
             </div>
             <div className="my-3">
               <div className="text-3xl font-black text-white">
-                ${activePipelineValue.toLocaleString()}
+                {formatMoney(activePipelineValue)}
               </div>
               <div className="text-[10px] text-brand-pink mt-1 font-semibold">
                 <span>{openOpportunities} active proposals in flight</span>
@@ -330,7 +296,7 @@ export default async function DashboardPage() {
             </div>
             <div className="my-3">
               <div className="text-3xl font-black text-white">
-                ${closedThisMonth.toLocaleString()}
+                {formatMoney(closedThisMonth)}
               </div>
               <div className="text-[10px] text-brand-lilac mt-1 font-semibold">
                 <span>{now.toLocaleString("default", { month: "long" })} cash collection</span>
@@ -347,7 +313,7 @@ export default async function DashboardPage() {
             <div className="my-3">
               <div className="text-3xl font-black text-white">{winRate}%</div>
               <div className="text-[10px] text-brand-lilac mt-1 font-semibold">
-                <span>{wonCount} won out of {totalProposalsCount} total</span>
+                <span>{wonCount} paid out of {sentProposalsCount} sent</span>
               </div>
             </div>
           </div>
@@ -407,13 +373,13 @@ export default async function DashboardPage() {
                 proposals.slice(0, 4).map((p) => {
                   const dealPrice =
                     p.payment?.amount ||
-                    p.pricingTiers?.find((t: any) => t.name === p.selectedTierName)?.price ||
+                    p.pricingTiers?.find((t) => t.name === p.selectedTierName)?.price ||
                     p.pricingTiers?.[0]?.price ||
                     0;
 
                   return (
                     <div
-                      key={p._id}
+                      key={String(p._id)}
                       className="p-4 rounded-xl bg-[#1d0225]/60 border border-brand-purple/15 flex items-center justify-between hover:border-brand-pink/30 transition-all"
                     >
                       <div className="space-y-1">
@@ -428,7 +394,7 @@ export default async function DashboardPage() {
                       </div>
 
                       <div className="flex items-center gap-4">
-                        <span className="text-sm font-black text-white">${dealPrice.toLocaleString()}</span>
+                        <span className="text-sm font-black text-white">{formatMoney(dealPrice)}</span>
                         <Link
                           href={`/proposal/${p.publicSlug}`}
                           target="_blank"

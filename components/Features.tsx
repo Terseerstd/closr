@@ -151,7 +151,7 @@ export default function Features() {
 
             {/* Visual Widget Mockup */}
             <div className="flex-1 bg-brand-lowest rounded-xl border border-white/5 p-4 flex flex-col gap-2 w-full md:min-w-[240px] text-[10px]">
-              <span className="font-bold text-white/50 block mb-1">Objection: "Budget Constraints"</span>
+              <span className="font-bold text-white/50 block mb-1">Objection: &ldquo;Budget Constraints&rdquo;</span>
               <div className="space-y-1.5">
                 <div className="p-2 rounded bg-white/5 flex items-center justify-between cursor-pointer hover:bg-white/10 transition-colors">
                   <span className="text-white font-medium">Option A: Pay Annually (Save 15%)</span>

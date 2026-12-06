@@ -1,25 +1,17 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import jwt from "jsonwebtoken";
-import { generateContentWithFallback } from "@/lib/ai";
-
-const JWT_SECRET = process.env.JWT_SECRET || "fallback_secret";
+import { getSession } from "@/lib/auth";
+import { generateValidatedJson, objectionResponseSchema } from "@/lib/aiSchemas";
+import { rateLimit } from "@/lib/rateLimit";
 
 export async function POST(req: Request) {
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("token")?.value;
-
-    if (!token) {
+    const session = await getSession();
+    if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    let decoded: any = null;
-    try {
-      decoded = jwt.verify(token, JWT_SECRET);
-    } catch (err) {
-      return NextResponse.json({ error: "Invalid token" }, { status: 401 });
-    }
+    const limited = rateLimit(`ai:${session.userId}`, 30, 60 * 60 * 1000);
+    if (limited) return limited;
 
     const { objectionText, clientName, dealContext, category } = await req.json();
 
@@ -70,11 +62,10 @@ export async function POST(req: Request) {
       ]
     }`;
 
-    const responseText = await generateContentWithFallback({ prompt, jsonMode: true });
-    const parsed = JSON.parse(responseText || "{}");
+    const parsed = await generateValidatedJson(prompt, objectionResponseSchema);
     return NextResponse.json({ success: true, ...parsed });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Objection generation error:", error);
-    return NextResponse.json({ error: error.message || "Failed to generate objection responses" }, { status: 500 });
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Failed to generate objection responses" }, { status: 500 });
   }
 }

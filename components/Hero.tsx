@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Play, Sparkles, TrendingUp, DollarSign, ArrowUpRight } from "lucide-react";
+import { Play, TrendingUp, ArrowUpRight } from "lucide-react";
 
 export default function Hero() {
   return (

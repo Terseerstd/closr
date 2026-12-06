@@ -11,11 +11,10 @@ interface MongooseCache {
   promise: Promise<mongoose.Connection> | null;
 }
 
-let cached: MongooseCache = (global as any).mongoose;
-
-if (!cached) {
-  cached = (global as any).mongoose = { conn: null, promise: null };
-}
+// Reuse one connection across hot reloads and serverless invocations.
+const globalForMongoose = globalThis as typeof globalThis & { mongoose?: MongooseCache };
+const cached: MongooseCache = globalForMongoose.mongoose ?? { conn: null, promise: null };
+globalForMongoose.mongoose = cached;
 
 async function dbConnect() {
   if (cached.conn) {

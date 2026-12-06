@@ -1,109 +1,111 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Sparkles, Plus, Check, DollarSign, Layers, ArrowRight, Save, Loader2, PackageCheck } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
+import { Sparkles, Loader2, Pencil, Trash2, X } from "lucide-react";
+import OfferEditor, { OfferDraft, normalizeOffer } from "@/components/OfferEditor";
+import { formatMoney } from "@/lib/money";
+
+interface SavedOffer extends OfferDraft {
+  _id: string;
+}
 
 export default function OfferBuilderClient() {
-  const [offers, setOffers] = useState<any[]>([]);
+  const [offers, setOffers] = useState<SavedOffer[]>([]);
   const [loadingOffers, setLoadingOffers] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [saveSuccess, setSaveSuccess] = useState(false);
+  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   // Form input state
   const [category, setCategory] = useState("Consulting & Strategy");
-  const [targetAudience, setTargetAudience] = useState("B2B SaaS Founders ($500K-$2M ARR)");
-  const [coreProblem, setCoreProblem] = useState("High lead churn, inefficient discovery calls, slow deal closing cycles.");
-  const [expertise, setExpertise] = useState("Sales architecture, CRM workflow optimization, value-based pricing strategy");
-  const [priceRange, setPriceRange] = useState("$2,500 - $10,000");
+  const [targetAudience, setTargetAudience] = useState("");
+  const [coreProblem, setCoreProblem] = useState("");
+  const [expertise, setExpertise] = useState("");
+  const [priceRange, setPriceRange] = useState("");
 
-  // Generated draft state
-  const [generatedOffer, setGeneratedOffer] = useState<any>(null);
+  // Offer open in the editor: a fresh AI draft (no id) or a saved offer being edited
+  const [editing, setEditing] = useState<{ key: number; id?: string; data: OfferDraft } | null>(null);
 
-  useEffect(() => {
-    fetchOffers();
-  }, []);
-
-  async function fetchOffers() {
+  const fetchOffers = useCallback(async () => {
     try {
-      setLoadingOffers(true);
       const res = await fetch("/api/offers");
       const data = await res.json();
-      if (res.ok) {
-        setOffers(data.offers || []);
-      }
+      if (res.ok) setOffers(data.offers || []);
     } catch (err) {
       console.error("Failed to fetch offers", err);
     } finally {
       setLoadingOffers(false);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    // Load after mount; state updates happen once the request resolves.
+    void Promise.resolve().then(fetchOffers);
+  }, [fetchOffers]);
 
   async function handleGenerateOffer(e: React.FormEvent) {
     e.preventDefault();
     setIsGenerating(true);
     setError("");
-    setSaveSuccess(false);
+    setNotice("");
 
     try {
       const res = await fetch("/api/offers/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          category,
-          targetAudience,
-          coreProblem,
-          expertise,
-          priceRange,
-        }),
+        body: JSON.stringify({ category, targetAudience, coreProblem, expertise, priceRange }),
       });
-
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to generate offer framework");
 
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to generate offer framework");
-      }
-
-      setGeneratedOffer(data.offer);
-    } catch (err: any) {
-      setError(err.message || "An unexpected error occurred");
+      setEditing({ key: Date.now(), data: normalizeOffer({ ...data.offer, category, targetAudience, coreProblem }) });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "An unexpected error occurred");
     } finally {
       setIsGenerating(false);
     }
   }
 
-  async function handleSaveOffer() {
-    if (!generatedOffer) return;
+  async function handleSaveOffer(offer: OfferDraft) {
+    if (!editing) return;
     setIsSaving(true);
     setError("");
 
     try {
-      const res = await fetch("/api/offers", {
-        method: "POST",
+      const res = await fetch(editing.id ? `/api/dashboard/offers/${editing.id}` : "/api/offers", {
+        method: editing.id ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: generatedOffer.title,
-          category,
-          targetAudience,
-          coreProblem,
-          uniqueApproach: generatedOffer.uniqueApproach,
-          packages: generatedOffer.packages,
-        }),
+        body: JSON.stringify({ ...offer, coreProblem: offer.coreProblem || coreProblem }),
       });
-
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to save offer");
 
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to save offer");
-      }
-
-      setSaveSuccess(true);
+      setNotice(editing.id ? "Offer updated." : "Offer saved to your library.");
+      setEditing(null);
       fetchOffers();
-    } catch (err: any) {
-      setError(err.message || "Failed to save offer");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save offer");
     } finally {
       setIsSaving(false);
+    }
+  }
+
+  async function handleDeleteOffer(offer: SavedOffer) {
+    if (!window.confirm(`Delete "${offer.title}"? Proposals already built from it are not affected.`)) return;
+    setBusyId(offer._id);
+    try {
+      const res = await fetch(`/api/dashboard/offers/${offer._id}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to delete offer");
+      if (editing?.id === offer._id) setEditing(null);
+      setNotice("Offer deleted.");
+      fetchOffers();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Failed to delete offer");
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -157,7 +159,7 @@ export default function OfferBuilderClient() {
                 type="text"
                 value={targetAudience}
                 onChange={(e) => setTargetAudience(e.target.value)}
-                placeholder="e.g. B2B SaaS Founders ($500K-$2M ARR)"
+                placeholder="e.g. Fintech startups, Series A, 20-50 staff"
                 className="w-full px-3.5 py-2.5 bg-[#1d0225] border border-brand-purple/10 rounded-xl text-xs text-white placeholder-brand-lilac/40 focus:border-brand-pink outline-none"
                 required
               />
@@ -199,12 +201,12 @@ export default function OfferBuilderClient() {
                 type="text"
                 value={priceRange}
                 onChange={(e) => setPriceRange(e.target.value)}
-                placeholder="e.g. $2,500 - $10,000"
+                placeholder={`e.g. ${formatMoney(500000)} - ${formatMoney(2000000)}`}
                 className="w-full px-3.5 py-2.5 bg-[#1d0225] border border-brand-purple/10 rounded-xl text-xs text-white placeholder-brand-lilac/40 focus:border-brand-pink outline-none"
               />
             </div>
 
-            {error && <p className="text-xs text-rose-400 font-medium">{error}</p>}
+            {error && !editing && <p className="text-xs text-rose-400 font-medium">{error}</p>}
 
             <button
               type="submit"
@@ -228,89 +230,36 @@ export default function OfferBuilderClient() {
 
         {/* Right Column: AI Offer Output Display */}
         <div className="lg:col-span-7 space-y-6">
-          {generatedOffer ? (
-            <div className="p-6 rounded-2xl border border-brand-pink/30 bg-[#130219]/60 space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
+          {notice && (
+            <div className="p-3 rounded-xl bg-green-950/40 border border-green-500/30 flex items-center justify-between gap-3 text-xs text-green-200">
+              <span>{notice}</span>
+              <button onClick={() => setNotice("")} className="cursor-pointer" aria-label="Dismiss">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
+          {editing ? (
+            <div className="p-6 rounded-2xl border border-brand-pink/30 bg-[#130219]/60 space-y-5">
+              <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-widest text-brand-pink">
-                    AI Generated Suite
+                    {editing.id ? "Editing saved offer" : "AI draft · edit anything"}
                   </span>
-                  <h3 className="text-xl font-extrabold text-white mt-0.5">{generatedOffer.title}</h3>
-                  <p className="text-xs text-brand-lilac/80 mt-1 italic">"{generatedOffer.uniqueApproach}"</p>
+                  <p className="text-xs text-brand-lilac/70 mt-1">Adjust packages and prices, then save to your library.</p>
                 </div>
-                <button
-                  onClick={handleSaveOffer}
-                  disabled={isSaving || saveSuccess}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 shrink-0 cursor-pointer transition-all ${
-                    saveSuccess
-                      ? "bg-green-600 text-white"
-                      : "bg-brand-pink text-white hover:bg-opacity-90"
-                  }`}
-                >
-                  {isSaving ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : saveSuccess ? (
-                    <>
-                      <PackageCheck className="h-4 w-4" />
-                      <span>SAVED TO LIBRARY</span>
-                    </>
-                  ) : (
-                    <>
-                      <Save className="h-4 w-4" />
-                      <span>SAVE TO LIBRARY</span>
-                    </>
-                  )}
+                <button onClick={() => setEditing(null)} className="text-brand-lilac/60 hover:text-white cursor-pointer" aria-label="Close editor">
+                  <X className="h-4 w-4" />
                 </button>
               </div>
-
-              {/* 3 Tier Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {generatedOffer.packages?.map((pkg: any, idx: number) => (
-                  <div
-                    key={idx}
-                    className={`p-4 rounded-xl border flex flex-col justify-between space-y-4 ${
-                      idx === 1
-                        ? "border-brand-pink bg-brand-pink/10 shadow-[0_0_15px_rgba(255,6,109,0.15)]"
-                        : "border-brand-purple/20 bg-[#1d0225]/40"
-                    }`}
-                  >
-                    <div>
-                      <span className="text-[9px] font-bold uppercase text-brand-orange tracking-wider">
-                        {pkg.positioning || `Tier ${idx + 1}`}
-                      </span>
-                      <h4 className="text-sm font-bold text-white mt-1">{pkg.name}</h4>
-                      <p className="text-[11px] text-brand-lilac/70 mt-1">{pkg.tagline}</p>
-
-                      <div className="my-3">
-                        <span className="text-2xl font-black text-white">${pkg.price}</span>
-                        <span className="text-[10px] text-brand-lilac/60 font-semibold block uppercase">
-                          {pkg.billingType}
-                        </span>
-                      </div>
-
-                      {/* Deliverables list */}
-                      <div className="space-y-1.5 pt-2 border-t border-white/5">
-                        <span className="text-[9px] font-bold uppercase tracking-wider text-brand-lilac/50 block">
-                          Included Deliverables
-                        </span>
-                        {pkg.deliverables?.map((d: string, dIdx: number) => (
-                          <div key={dIdx} className="flex items-start gap-1.5 text-[10px] text-brand-lilac">
-                            <Check className="h-3 w-3 text-brand-pink shrink-0 mt-0.5" />
-                            <span>{d}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {pkg.estimatedROI && (
-                      <div className="p-2.5 rounded-lg bg-brand-purple/20 text-[10px] text-brand-lilac font-medium">
-                        <span className="text-brand-pink font-bold block">Expected Impact:</span>
-                        {pkg.estimatedROI}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
+              <OfferEditor
+                key={editing.key}
+                initial={editing.data}
+                saving={isSaving}
+                error={error}
+                onSave={handleSaveOffer}
+                saveLabel={editing.id ? "Save changes" : "Save to library"}
+              />
             </div>
           ) : (
             <div className="p-12 rounded-2xl border border-dashed border-brand-purple/20 bg-[#130219]/20 text-center flex flex-col items-center justify-center space-y-3">
@@ -319,7 +268,7 @@ export default function OfferBuilderClient() {
               </div>
               <h3 className="text-base font-bold text-white">No Offer Draft Generated Yet</h3>
               <p className="text-xs text-brand-lilac/60 max-w-sm">
-                Fill out your service parameters on the left and click "Generate Offer Framework" to architect your 3-tier offer packages.
+                Fill out your service parameters on the left and click &ldquo;Generate Offer Framework&rdquo; to architect your 3-tier offer packages.
               </p>
             </div>
           )}
@@ -357,12 +306,32 @@ export default function OfferBuilderClient() {
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2 text-[10px] font-bold text-white">
-                      {offer.packages?.map((p: any, pIdx: number) => (
-                        <span key={pIdx} className="px-2 py-1 rounded bg-white/5 border border-white/5">
-                          ${p.price}
-                        </span>
-                      ))}
+                    <div className="flex flex-col items-start sm:items-end gap-2">
+                      <div className="flex items-center gap-2 text-[10px] font-bold text-white">
+                        {offer.packages?.map((p, pIdx) => (
+                          <span key={pIdx} className="px-2 py-1 rounded bg-white/5 border border-white/5">
+                            {formatMoney(p.price)}
+                          </span>
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => {
+                            setError("");
+                            setEditing({ key: Date.now(), id: offer._id, data: normalizeOffer(offer as unknown as Record<string, unknown>) });
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-[11px] font-bold text-white hover:bg-white/10 flex items-center gap-1 cursor-pointer"
+                        >
+                          <Pencil className="h-3 w-3" /> Edit
+                        </button>
+                        <button
+                          onClick={() => handleDeleteOffer(offer)}
+                          disabled={busyId === offer._id}
+                          className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-[11px] font-bold text-rose-300 hover:bg-white/10 flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                        >
+                          <Trash2 className="h-3 w-3" /> Delete
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}

@@ -1,47 +1,43 @@
 import { NextResponse } from "next/server";
-import jwt from "jsonwebtoken";
-import { cookies } from "next/headers";
+import crypto from "crypto";
 import dbConnect from "@/lib/db";
 import User from "@/models/User";
+import { createSession } from "@/lib/auth";
+import { MAX_VERIFICATION_ATTEMPTS, normalizeEmail } from "@/lib/verification";
+import { rateLimit, getClientIp, FIFTEEN_MINUTES } from "@/lib/rateLimit";
 
-const JWT_SECRET = process.env.JWT_SECRET || "fallback_secret";
+function codesMatch(a: string, b: string) {
+  const ab = Buffer.from(a);
+  const bb = Buffer.from(b);
+  return ab.length === bb.length && crypto.timingSafeEqual(ab, bb);
+}
 
 export async function POST(req: Request) {
   try {
-    await dbConnect();
-    const { email, code } = await req.json();
+    const { email: rawEmail, code } = await req.json();
+    const email = normalizeEmail(rawEmail);
 
     if (!email || !code) {
-      return NextResponse.json(
-        { error: "Email and verification code are required" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Email and verification code are required" }, { status: 400 });
     }
 
+    const limited = rateLimit(`verify:ip:${getClientIp(req)}`, 30, FIFTEEN_MINUTES);
+    if (limited) return limited;
+
+    await dbConnect();
     const user = await User.findOne({ email });
-    if (!user) {
+
+    if (!user || user.isVerified || !user.verificationCode) {
+      return NextResponse.json({ error: "Invalid or expired verification code" }, { status: 400 });
+    }
+
+    if ((user.verificationAttempts || 0) >= MAX_VERIFICATION_ATTEMPTS) {
       return NextResponse.json(
-        { error: "User not found" },
-        { status: 404 }
+        { error: "Too many incorrect attempts. Please request a new code." },
+        { status: 429 }
       );
     }
 
-    if (user.isVerified) {
-      return NextResponse.json(
-        { error: "User is already verified" },
-        { status: 400 }
-      );
-    }
-
-    // Verify code
-    if (user.verificationCode !== code) {
-      return NextResponse.json(
-        { error: "Invalid verification code" },
-        { status: 400 }
-      );
-    }
-
-    // Check expiration
     if (user.verificationCodeExpires && new Date() > user.verificationCodeExpires) {
       return NextResponse.json(
         { error: "Verification code has expired. Please request a new one." },
@@ -49,38 +45,35 @@ export async function POST(req: Request) {
       );
     }
 
-    // Update user status
+    if (!codesMatch(user.verificationCode, String(code).trim())) {
+      user.verificationAttempts = (user.verificationAttempts || 0) + 1;
+      await user.save();
+      const remaining = MAX_VERIFICATION_ATTEMPTS - user.verificationAttempts;
+      return NextResponse.json(
+        {
+          error:
+            remaining > 0
+              ? `Invalid verification code. ${remaining} attempt${remaining === 1 ? "" : "s"} left.`
+              : "Too many incorrect attempts. Please request a new code.",
+        },
+        { status: 400 }
+      );
+    }
+
     user.isVerified = true;
     user.verificationCode = undefined;
     user.verificationCodeExpires = undefined;
+    user.verificationAttempts = 0;
     await user.save();
 
-    // Sign JWT
-    const token = jwt.sign(
-      { userId: user._id, email: user.email, name: user.name },
-      JWT_SECRET,
-      { expiresIn: "7d" }
-    );
-
-    // Set cookie
-    const cookieStore = await cookies();
-    cookieStore.set("token", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
-      maxAge: 7 * 24 * 60 * 60, // 7 days
-      path: "/",
-    });
+    await createSession(user);
 
     return NextResponse.json(
       { message: "Account verified successfully", user: { name: user.name, email: user.email } },
       { status: 200 }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Verification error:", error);
-    return NextResponse.json(
-      { error: error.message || "Something went wrong during verification" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Something went wrong during verification" }, { status: 500 });
   }
 }

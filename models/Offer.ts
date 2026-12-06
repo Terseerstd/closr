@@ -51,4 +51,5 @@ const OfferSchema = new Schema<IOffer>(
   { timestamps: true }
 );
 
-export default mongoose.models.Offer || mongoose.model<IOffer>("Offer", OfferSchema);
+export default (mongoose.models.Offer as mongoose.Model<IOffer>) ||
+  mongoose.model<IOffer>("Offer", OfferSchema);

@@ -8,13 +8,17 @@ import {
   Check,
   Save,
   Loader2,
-  BookOpen,
-  History,
-  Send,
-  HelpCircle,
-  TrendingUp,
   AlertCircle
 } from "lucide-react";
+
+interface SavedObjection {
+  _id: string;
+  clientName?: string;
+  category: string;
+  outcome: string;
+  objectionText: string;
+  selectedScript?: string;
+}
 
 interface ObjectionResponse {
   approach: string;
@@ -42,7 +46,7 @@ export default function ObjectionClient() {
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   // History State
-  const [savedObjections, setSavedObjections] = useState<any[]>([]);
+  const [savedObjections, setSavedObjections] = useState<SavedObjection[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
   useEffect(() => {
@@ -93,8 +97,8 @@ export default function ObjectionClient() {
 
       setDetectedRootCause(data.detectedRootCause || "");
       setResponses(data.responses || []);
-    } catch (err: any) {
-      setError(err.message || "Something went wrong while generating response");
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : "") || "Something went wrong while generating response");
     } finally {
       setIsGenerating(false);
     }
@@ -256,11 +260,11 @@ export default function ObjectionClient() {
                   onChange={(e) => setCategory(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d0225] border border-brand-purple/20 text-xs text-white focus:outline-none focus:border-brand-pink"
                 >
-                  <option value="price_budget">Price / "Too Expensive" / Budget</option>
-                  <option value="timing_urgency">Timing / "Let's Revisit Next Quarter"</option>
-                  <option value="trust_risk">Trust / Risk / "Will this work for us?"</option>
-                  <option value="competitor_scope">Competitor / "We can do this in-house"</option>
-                  <option value="authority_decision">Authority / "Need to ask my partner/board"</option>
+                  <option value="price_budget">Price / &ldquo;Too Expensive&rdquo; / Budget</option>
+                  <option value="timing_urgency">Timing / &ldquo;Let&apos;s Revisit Next Quarter&rdquo;</option>
+                  <option value="trust_risk">Trust / Risk / &ldquo;Will this work for us?&rdquo;</option>
+                  <option value="competitor_scope">Competitor / &ldquo;We can do this in-house&rdquo;</option>
+                  <option value="authority_decision">Authority / &ldquo;Need to ask my partner/board&rdquo;</option>
                 </select>
               </div>
 
@@ -466,7 +470,7 @@ export default function ObjectionClient() {
                       {copiedIndex === 100 + idx ? <Check className="h-3.5 w-3.5 text-green-400" /> : <Copy className="h-3.5 w-3.5" />}
                     </button>
                   </div>
-                  <h4 className="text-xs font-bold text-white">"{item.objection}"</h4>
+                  <h4 className="text-xs font-bold text-white">&ldquo;{item.objection}&rdquo;</h4>
                   <p className="text-[11px] text-brand-lilac/70 italic">Mechanism: {item.mechanism}</p>
                 </div>
 
@@ -504,7 +508,7 @@ export default function ObjectionClient() {
             </div>
           ) : savedObjections.length === 0 ? (
             <div className="p-12 text-center text-xs text-brand-lilac/50 border border-dashed border-white/10 rounded-2xl">
-              No saved objections logged yet. Generate a response in the generator and click "Save to Deal Objection Log".
+              No saved objections logged yet. Generate a response in the generator and click &ldquo;Save to Deal Objection Log&rdquo;.
             </div>
           ) : (
             <div className="space-y-4">
@@ -543,7 +547,7 @@ export default function ObjectionClient() {
                       Client Stated:
                     </span>
                     <p className="text-xs text-white/90 italic bg-[#1d0225] p-3 rounded-xl border border-white/5">
-                      "{obj.objectionText}"
+                      &ldquo;{obj.objectionText}&rdquo;
                     </p>
                   </div>
 

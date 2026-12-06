@@ -17,6 +17,8 @@ export interface IObjectionLog extends Document {
   selectedScript?: string;
   outcome: "pending" | "resolved_won" | "still_stalled" | "lost";
   notes?: string;
+  followUpDraft?: string;
+  followUpSentAt?: Date; // when the owner was emailed a follow-up draft
   createdAt: Date;
   updatedAt: Date;
 }
@@ -47,8 +49,11 @@ const ObjectionLogSchema = new Schema<IObjectionLog>(
       default: "pending",
     },
     notes: { type: String },
+    followUpDraft: { type: String },
+    followUpSentAt: { type: Date },
   },
   { timestamps: true }
 );
 
-export default mongoose.models.ObjectionLog || mongoose.model<IObjectionLog>("ObjectionLog", ObjectionLogSchema);
+export default (mongoose.models.ObjectionLog as mongoose.Model<IObjectionLog>) ||
+  mongoose.model<IObjectionLog>("ObjectionLog", ObjectionLogSchema);

@@ -15,8 +15,12 @@ import {
   Search,
   Bell,
   Users,
-  ShieldAlert
+  ShieldAlert,
+  CreditCard,
+  FileSignature,
 } from "lucide-react";
+
+const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL;
 
 interface DashboardShellProps {
   children: React.ReactNode;
@@ -42,6 +46,8 @@ export default function DashboardShell({
     { name: "Deal Pipeline", href: "/dashboard/pipeline", icon: Briefcase },
     { name: "Inbound Leads", href: "/dashboard/leads", icon: Users },
     { name: "Objection Engine", href: "/dashboard/objections", icon: ShieldAlert },
+    { name: "Contracts", href: "/dashboard/contracts", icon: FileSignature },
+    { name: "Billing", href: "/dashboard/billing", icon: CreditCard },
   ];
 
   return (
@@ -108,21 +114,24 @@ export default function DashboardShell({
         {/* Bottom Options */}
         <div className="space-y-1.5">
           <Link
-            href="#"
+            href="/dashboard/settings"
             onClick={() => setIsSidebarOpen(false)}
-            className="flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-medium text-brand-lilac/70 hover:text-white hover:bg-white/5 transition-all"
+            className={`flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-medium transition-all ${
+              activePath === "/dashboard/settings" ? "text-white bg-white/5" : "text-brand-lilac/70 hover:text-white hover:bg-white/5"
+            }`}
           >
             <Settings className="h-4.5 w-4.5" />
             <span>Settings</span>
           </Link>
-          <Link
-            href="#"
-            onClick={() => setIsSidebarOpen(false)}
-            className="flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-medium text-brand-lilac/70 hover:text-white hover:bg-white/5 transition-all"
-          >
-            <HelpCircle className="h-4.5 w-4.5" />
-            <span>Support</span>
-          </Link>
+          {SUPPORT_EMAIL && (
+            <a
+              href={`mailto:${SUPPORT_EMAIL}`}
+              className="flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-medium text-brand-lilac/70 hover:text-white hover:bg-white/5 transition-all"
+            >
+              <HelpCircle className="h-4.5 w-4.5" />
+              <span>Support</span>
+            </a>
+          )}
           <button
             onClick={async () => {
               setIsSidebarOpen(false);
@@ -176,19 +185,23 @@ export default function DashboardShell({
         {/* Bottom Options */}
         <div className="space-y-1.5">
           <Link
-            href="#"
-            className="flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-medium text-brand-lilac/70 hover:text-white hover:bg-white/5 transition-all"
+            href="/dashboard/settings"
+            className={`flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-medium transition-all ${
+              activePath === "/dashboard/settings" ? "text-white bg-white/5" : "text-brand-lilac/70 hover:text-white hover:bg-white/5"
+            }`}
           >
             <Settings className="h-4.5 w-4.5" />
             <span>Settings</span>
           </Link>
-          <Link
-            href="#"
-            className="flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-medium text-brand-lilac/70 hover:text-white hover:bg-white/5 transition-all"
-          >
-            <HelpCircle className="h-4.5 w-4.5" />
-            <span>Support</span>
-          </Link>
+          {SUPPORT_EMAIL && (
+            <a
+              href={`mailto:${SUPPORT_EMAIL}`}
+              className="flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-medium text-brand-lilac/70 hover:text-white hover:bg-white/5 transition-all"
+            >
+              <HelpCircle className="h-4.5 w-4.5" />
+              <span>Support</span>
+            </a>
+          )}
           <button
             onClick={async () => {
               await onLogout();
@@ -226,42 +239,46 @@ export default function DashboardShell({
           </div>
 
           {/* Search deals bar */}
-          <div className="relative w-full md:max-w-xs">
+          <form action="/dashboard/pipeline" method="get" role="search" className="relative w-full md:max-w-xs">
             <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-brand-lilac/40">
               <Search className="h-4 w-4" />
             </span>
             <input
-              type="text"
+              type="search"
+              name="q"
+              aria-label="Search deals"
               placeholder="Search deals..."
               className="w-full pl-9 pr-4 py-2 bg-[#130219] border border-brand-purple/10 rounded-full text-xs text-white placeholder-brand-lilac/40 focus:border-brand-pink outline-none transition-all"
             />
-          </div>
+          </form>
 
           {/* Header Action Badges */}
           <div className="hidden sm:flex items-center gap-4.5 w-full md:w-auto justify-end">
-            {/* AI sparkles badge */}
-            <button className="p-2 border border-white/5 bg-white/2 hover:bg-white/5 text-brand-lilac hover:text-white rounded-full transition-all relative">
-              <Sparkles className="h-4.5 w-4.5" />
-            </button>
-
-            {/* Notification bell badge */}
-            <button className="p-2 border border-white/5 bg-white/2 hover:bg-white/5 text-brand-lilac hover:text-white rounded-full transition-all relative">
+            {/* New leads */}
+            <Link
+              href="/dashboard/leads"
+              title="Inbound leads"
+              className="p-2 border border-white/5 bg-white/2 hover:bg-white/5 text-brand-lilac hover:text-white rounded-full transition-all"
+            >
               <Bell className="h-4.5 w-4.5" />
-              <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-brand-pink ring-2 ring-brand-dark" />
-            </button>
+            </Link>
 
             {/* User initials gradient circle badge */}
-            <div
+            <Link
+              href="/dashboard/settings"
               title={username}
               className="hidden lg:flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-brand-pink to-brand-purple text-xs font-black text-white shadow-lg cursor-pointer"
             >
               {userInitials}
-            </div>
+            </Link>
 
             {/* CTA action button */}
-            <button className="relative inline-flex h-9.5 items-center justify-center rounded-full bg-brand-pink px-5 text-xs font-semibold text-white transition-all hover:bg-opacity-95 hover:scale-[1.02] shadow-[0_0_15px_rgba(255,6,109,0.3)] active:scale-[0.98]">
+            <Link
+              href="/dashboard/proposals"
+              className="relative inline-flex h-9.5 items-center justify-center rounded-full bg-brand-pink px-5 text-xs font-semibold text-white transition-all hover:bg-opacity-95 hover:scale-[1.02] shadow-[0_0_15px_rgba(255,6,109,0.3)] active:scale-[0.98]"
+            >
               New Deal
-            </button>
+            </Link>
           </div>
         </header>
 

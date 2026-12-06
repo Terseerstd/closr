@@ -77,8 +77,8 @@ export default function Footer() {
           <div className="flex flex-col gap-4">
             <h4 className="text-xs font-bold uppercase tracking-wider text-white">Legal</h4>
             <nav className="flex flex-col gap-2.5 text-xs text-brand-lilac/70">
-              <Link href="#" className="hover:text-brand-pink transition-colors">Privacy</Link>
-              <Link href="#" className="hover:text-brand-pink transition-colors">Terms</Link>
+              <Link href="/privacy" className="hover:text-brand-pink transition-colors">Privacy</Link>
+              <Link href="/terms" className="hover:text-brand-pink transition-colors">Terms</Link>
               <Link href="#" className="hover:text-brand-pink transition-colors">Cookie Policy</Link>
             </nav>
           </div>

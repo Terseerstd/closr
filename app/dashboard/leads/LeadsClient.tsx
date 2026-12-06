@@ -4,17 +4,10 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   Users,
-  Sparkles,
   ExternalLink,
   Copy,
   Check,
   Loader2,
-  Filter,
-  ArrowRight,
-  TrendingUp,
-  AlertTriangle,
-  CheckCircle2,
-  XCircle,
   FileText
 } from "lucide-react";
 
@@ -37,7 +30,7 @@ interface Lead {
   createdAt: string;
 }
 
-export default function LeadsClient({ userId }: { userId: string }) {
+export default function LeadsClient({ applySlug }: { applySlug: string }) {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterTier, setFilterTier] = useState<string>("all");
@@ -71,7 +64,7 @@ export default function LeadsClient({ userId }: { userId: string }) {
       });
       if (res.ok) {
         setLeads((prev) =>
-          prev.map((l) => (l._id === id ? { ...l, status: newStatus as any } : l))
+          prev.map((l) => (l._id === id ? { ...l, status: newStatus as typeof l.status } : l))
         );
       }
     } catch (err) {
@@ -79,7 +72,7 @@ export default function LeadsClient({ userId }: { userId: string }) {
     }
   }
 
-  const publicApplyUrl = typeof window !== "undefined" ? `${window.location.origin}/apply/${userId}` : `/apply/${userId}`;
+  const publicApplyUrl = typeof window !== "undefined" ? `${window.location.origin}/apply/${applySlug}` : `/apply/${applySlug}`;
 
   function handleCopyApplyUrl() {
     navigator.clipboard.writeText(publicApplyUrl);
@@ -114,7 +107,7 @@ export default function LeadsClient({ userId }: { userId: string }) {
               Your Public Intake URL
             </span>
             <span className="text-xs font-mono text-white truncate max-w-[200px] block">
-              /apply/{userId.substring(0, 8)}...
+              /apply/{applySlug}
             </span>
           </div>
           <button
@@ -125,7 +118,7 @@ export default function LeadsClient({ userId }: { userId: string }) {
             <span>{copiedLink ? "Copied" : "Copy Form URL"}</span>
           </button>
           <Link
-            href={`/apply/${userId}`}
+            href={`/apply/${applySlug}`}
             target="_blank"
             className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-brand-lilac hover:text-white transition-colors"
             title="Open Application Form"
@@ -257,7 +250,14 @@ export default function LeadsClient({ userId }: { userId: string }) {
                     </select>
 
                     <Link
-                      href={`/dashboard/proposals`}
+                      href={`/dashboard/leads/${lead._id}`}
+                      className="px-3.5 py-1.5 rounded-xl bg-white/5 border border-white/15 hover:border-brand-pink/40 text-white text-xs font-bold transition-all"
+                    >
+                      Call prep
+                    </Link>
+
+                    <Link
+                      href={`/dashboard/proposals?lead=${lead._id}`}
                       className="px-3.5 py-1.5 rounded-xl bg-brand-pink hover:bg-opacity-90 text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-[0_0_10px_rgba(255,6,109,0.2)]"
                     >
                       <FileText className="h-3.5 w-3.5" />

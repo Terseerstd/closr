@@ -86,3 +86,15 @@ body {
 .hover-shake:hover {
   animation: hover-shake 0.45s ease-in-out infinite;
 }
+
+/* Print / Save as PDF: white paper, no app chrome */
+@media print {
+  @page {
+    margin: 16mm;
+  }
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+}
